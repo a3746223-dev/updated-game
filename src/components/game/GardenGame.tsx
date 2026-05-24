@@ -7,7 +7,7 @@ import { Trophy, RefreshCcw, Skull, Flame, User } from "lucide-react"
 interface Point {
   x: number
   y: number
-  z: number // Simulated depth
+  z: number 
 }
 
 interface Rock {
@@ -22,6 +22,7 @@ interface HumanState extends Point {
   targetY?: number
   isFleeing: boolean
   animationFrame: number
+  angle: number
 }
 
 interface GameState {
@@ -33,18 +34,19 @@ interface GameState {
 }
 
 // 3D Perspective constants
-const PERSPECTIVE = 600
-const CAMERA_HEIGHT = 300
+const PERSPECTIVE = 800
+const CAMERA_HEIGHT = 250
 const GROUND_Y = 0
 
-const DRAGON_SPEED = 0.08
-const HUMAN_BASE_SPEED = 1.5
-const HUMAN_FLEE_SPEED = 4
-const FLEE_DISTANCE = 200
-const SEGMENT_DISTANCE = 18
-const SNAKE_LENGTH_START = 15
-const ROCK_COUNT = 12
-const HUMAN_COUNT = 1 // One human at a time for focus
+// Difficulty and Smoothness constants
+const DRAGON_SPEED = 0.12 // Faster response for better feel
+const HUMAN_BASE_SPEED = 0.8 // Slower for "Easy" mode
+const HUMAN_FLEE_SPEED = 2.2 // Slower for "Easy" mode
+const FLEE_DISTANCE = 150 // Shorter flee trigger for "Easy" mode
+const SEGMENT_DISTANCE = 14
+const SNAKE_LENGTH_START = 12
+const ROCK_COUNT = 8 // Fewer rocks for "Easy" mode
+const HUMAN_COUNT = 3 // More humans to ensure they are always visible
 
 export default function GardenGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -75,21 +77,21 @@ export default function GardenGame() {
       newRocks.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        radius: 30 + Math.random() * 40,
-        color: ['#4b5563', '#374151', '#1f2937'][Math.floor(Math.random() * 3)]
+        radius: 20 + Math.random() * 30,
+        color: ['#334155', '#1e293b', '#0f172a'][Math.floor(Math.random() * 3)]
       })
     }
     return newRocks
   }
 
-  const spawnHuman = (width: number, height: number, rocks: Rock[]): HumanState => {
-    const sourceRock = rocks[Math.floor(Math.random() * rocks.length)]
+  const spawnHuman = (width: number, height: number): HumanState => {
     return {
-      x: sourceRock.x + (Math.random() - 0.5) * 40,
-      y: sourceRock.y + (Math.random() - 0.5) * 40,
+      x: Math.random() * width,
+      y: Math.random() * height,
       z: 0,
       isFleeing: false,
-      animationFrame: 0
+      animationFrame: Math.random() * 100,
+      angle: Math.random() * Math.PI * 2
     }
   }
 
@@ -106,9 +108,14 @@ export default function GardenGame() {
     }
     
     const rocks = spawnRocks(w, h)
+    const initialHumans = []
+    for (let i = 0; i < HUMAN_COUNT; i++) {
+      initialHumans.push(spawnHuman(w, h))
+    }
+
     setGameState({
       snake: initialSnake,
-      humans: [spawnHuman(w, h, rocks)],
+      humans: initialHumans,
       rocks,
       score: 0,
       isGameOver: false,
@@ -133,32 +140,38 @@ export default function GardenGame() {
     for (let i = snake.length - 1; i >= 0; i--) {
       const segment = snake[i]
       const { x, y, scale } = project(segment.x, segment.y, segment.z, width, height)
-      const size = (30 - i * 0.8) * scale
+      const size = (35 - i * 1.2) * scale
       if (size < 2) continue
 
       ctx.save()
       ctx.translate(x, y)
 
+      // Segment Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'
+      ctx.beginPath()
+      ctx.ellipse(0, 10 * scale, size, size * 0.5, 0, 0, Math.PI * 2)
+      ctx.fill()
+
       // Dragon Scale Body
-      const hue = 142 + Math.sin(i * 0.5) * 20
-      ctx.fillStyle = `hsl(${hue}, 80%, ${40 - i}%)`
-      ctx.shadowBlur = 15 * scale
-      ctx.shadowColor = `hsla(${hue}, 80%, 50%, 0.5)`
+      const hue = 142 + Math.sin(i * 0.4 + Date.now() * 0.005) * 15
+      ctx.fillStyle = `hsl(${hue}, 80%, ${45 - i}%)`
+      ctx.shadowBlur = 10 * scale
+      ctx.shadowColor = `hsla(${hue}, 80%, 50%, 0.4)`
       
       ctx.beginPath()
       ctx.arc(0, 0, size, 0, Math.PI * 2)
       ctx.fill()
 
-      // Mane / Hair (Red/Gold)
-      if (i < 8) {
-        ctx.fillStyle = '#b91c1c'
-        for (let a = 0; a < 8; a++) {
-            const angle = (a / 8) * Math.PI * 2
-            ctx.beginPath()
-            ctx.moveTo(Math.cos(angle) * size, Math.sin(angle) * size)
-            ctx.lineTo(Math.cos(angle) * size * 1.5, Math.sin(angle) * size * 1.5)
-            ctx.stroke()
-        }
+      // Gold Mane / Spikes (More professional detail)
+      if (i % 2 === 0) {
+        ctx.strokeStyle = '#eab308'
+        ctx.lineWidth = 3 * scale
+        ctx.beginPath()
+        ctx.moveTo(-size, 0)
+        ctx.lineTo(-size * 1.4, -size * 0.6)
+        ctx.moveTo(size, 0)
+        ctx.lineTo(size * 1.4, -size * 0.6)
+        ctx.stroke()
       }
 
       ctx.restore()
@@ -177,26 +190,36 @@ export default function GardenGame() {
         // Snout
         ctx.fillStyle = '#064e3b'
         ctx.beginPath()
-        ctx.ellipse(15 * scale, 0, 25 * scale, 18 * scale, 0, 0, Math.PI * 2)
+        ctx.ellipse(18 * scale, 0, 30 * scale, 22 * scale, 0, 0, Math.PI * 2)
         ctx.fill()
+
+        // Gold Horns
+        ctx.strokeStyle = '#fbbf24'
+        ctx.lineWidth = 4 * scale
+        ctx.beginPath()
+        ctx.moveTo(0, -10 * scale)
+        ctx.quadraticCurveTo(-20 * scale, -30 * scale, -40 * scale, -25 * scale)
+        ctx.moveTo(0, 10 * scale)
+        ctx.quadraticCurveTo(-20 * scale, 30 * scale, -40 * scale, 25 * scale)
+        ctx.stroke()
 
         // Whiskers
         ctx.strokeStyle = '#fde047'
         ctx.lineWidth = 2 * scale
         ctx.beginPath()
-        ctx.moveTo(10 * scale, -10 * scale)
-        ctx.bezierCurveTo(40 * scale, -30 * scale, 60 * scale, -10 * scale, 80 * scale, -40 * scale)
-        ctx.moveTo(10 * scale, 10 * scale)
-        ctx.bezierCurveTo(40 * scale, 30 * scale, 60 * scale, 10 * scale, 80 * scale, 40 * scale)
+        ctx.moveTo(15 * scale, -12 * scale)
+        ctx.bezierCurveTo(50 * scale, -40 * scale, 70 * scale, -20 * scale, 90 * scale, -50 * scale)
+        ctx.moveTo(15 * scale, 12 * scale)
+        ctx.bezierCurveTo(50 * scale, 40 * scale, 70 * scale, 20 * scale, 90 * scale, 50 * scale)
         ctx.stroke()
 
         // Glowing Eyes
-        ctx.shadowBlur = 20 * scale
-        ctx.shadowColor = '#f59e0b'
+        ctx.shadowBlur = 25 * scale
+        ctx.shadowColor = '#fbbf24'
         ctx.fillStyle = '#fff'
         ctx.beginPath()
-        ctx.arc(12 * scale, -8 * scale, 5 * scale, 0, Math.PI * 2)
-        ctx.arc(12 * scale, 8 * scale, 5 * scale, 0, Math.PI * 2)
+        ctx.arc(15 * scale, -10 * scale, 6 * scale, 0, Math.PI * 2)
+        ctx.arc(15 * scale, 10 * scale, 6 * scale, 0, Math.PI * 2)
         ctx.fill()
 
         ctx.restore()
@@ -206,46 +229,56 @@ export default function GardenGame() {
 
   const drawHuman = (ctx: CanvasRenderingContext2D, human: HumanState, width: number, height: number) => {
     const { x, y, scale } = project(human.x, human.y, human.z, width, height)
-    const s = 15 * scale
+    const s = 18 * scale
     
     ctx.save()
     ctx.translate(x, y)
     
-    // Simple top-down human model
     // Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.3)'
     ctx.beginPath()
-    ctx.ellipse(0, s, s, s/2, 0, 0, Math.PI * 2)
+    ctx.ellipse(0, s * 0.8, s * 0.8, s * 0.4, 0, 0, Math.PI * 2)
     ctx.fill()
 
-    // Arms/Legs movement based on animationFrame
-    const swing = Math.sin(human.animationFrame * 0.2) * (human.isFleeing ? 15 : 5) * scale
+    // Animation values
+    const legSwing = Math.sin(human.animationFrame * 0.15) * s * 0.5
+    const armSwing = Math.sin(human.animationFrame * 0.15 + Math.PI) * s * 0.4
 
-    // Clothes
-    ctx.fillStyle = '#3b82f6' // Blue shirt
+    // Rotation based on angle
+    ctx.rotate(human.angle + Math.PI / 2)
+
+    // Clothes (Shirt)
+    ctx.fillStyle = '#334155'
     ctx.beginPath()
-    ctx.ellipse(0, 0, s, s * 0.6, 0, 0, Math.PI * 2)
+    ctx.ellipse(0, 0, s * 0.9, s * 0.6, 0, 0, Math.PI * 2)
     ctx.fill()
+
+    // Arms
+    ctx.fillStyle = '#fecaca'
+    ctx.fillRect(-s * 0.8, armSwing - s * 0.1, s * 0.3, s * 0.6)
+    ctx.fillRect(s * 0.5, -armSwing - s * 0.1, s * 0.3, s * 0.6)
 
     // Head
-    ctx.fillStyle = '#fecaca' // Skin tone
+    ctx.fillStyle = '#fecaca'
     ctx.beginPath()
     ctx.arc(0, -s * 0.2, s * 0.5, 0, Math.PI * 2)
     ctx.fill()
 
     // Hair
-    ctx.fillStyle = '#451a03'
+    ctx.fillStyle = '#1e293b'
     ctx.beginPath()
     ctx.arc(0, -s * 0.3, s * 0.45, Math.PI, 0)
     ctx.fill()
 
-    // Fleeing indicator
+    // Indicator if fleeing
     if (human.isFleeing) {
-        ctx.strokeStyle = '#ef4444'
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)'
         ctx.lineWidth = 2
+        ctx.setLineDash([5, 5])
         ctx.beginPath()
-        ctx.arc(0, 0, s * 2, 0, Math.PI * 2)
+        ctx.arc(0, 0, s * 2.5, 0, Math.PI * 2)
         ctx.stroke()
+        ctx.setLineDash([])
     }
 
     ctx.restore()
@@ -257,9 +290,15 @@ export default function GardenGame() {
       const r = rock.radius * scale
       if (r < 1) return
 
+      // Rock Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'
+      ctx.beginPath()
+      ctx.ellipse(x, y + r * 0.5, r * 1.2, r * 0.6, 0, 0, Math.PI * 2)
+      ctx.fill()
+
       const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r)
       grad.addColorStop(0, rock.color)
-      grad.addColorStop(1, '#111827')
+      grad.addColorStop(1, '#020617')
 
       ctx.fillStyle = grad
       ctx.beginPath()
@@ -278,17 +317,17 @@ export default function GardenGame() {
       const head = newSnake[0]
       const target = mousePosRef.current
 
-      // 1. Dragon Movement
+      // 1. Smooth Dragon Movement
       const dx = target.x - head.x
       const dy = target.y - head.y
       const dist = Math.hypot(dx, dy)
       
-      if (dist > 5) {
+      if (dist > 2) {
         head.x += dx * DRAGON_SPEED
         head.y += dy * DRAGON_SPEED
       }
 
-      // 2. Snake Segments (Follow)
+      // 2. Snake Segments (Follow with heavy interpolation)
       for (let i = 1; i < newSnake.length; i++) {
         const cur = newSnake[i]
         const parent = newSnake[i - 1]
@@ -305,34 +344,40 @@ export default function GardenGame() {
         }
       }
 
-      // 3. Human AI
+      // 3. Human AI (Always visible targets)
       const newHumans = prev.humans.map(h => {
         const dh = { ...h }
         const distToDragon = Math.hypot(head.x - h.x, head.y - h.y)
         
-        dh.animationFrame++
+        dh.animationFrame += 1
 
         if (distToDragon < FLEE_DISTANCE) {
           dh.isFleeing = true
           const fdx = h.x - head.x
           const fdy = h.y - head.y
-          const fangle = Math.atan2(fdy, fdx)
-          dh.x += Math.cos(fangle) * HUMAN_FLEE_SPEED
-          dh.y += Math.sin(fangle) * HUMAN_FLEE_SPEED
+          dh.angle = Math.atan2(fdy, fdx)
+          dh.x += Math.cos(dh.angle) * HUMAN_FLEE_SPEED
+          dh.y += Math.sin(dh.angle) * HUMAN_FLEE_SPEED
         } else {
           dh.isFleeing = false
-          if (!dh.targetX || Math.hypot(dh.x - dh.targetX, dh.y - dh.targetY!) < 10) {
+          // Wander logic
+          if (!dh.targetX || Math.hypot(dh.x - dh.targetX, dh.y - dh.targetY!) < 20) {
             dh.targetX = Math.random() * canvasRef.current!.width
             dh.targetY = Math.random() * canvasRef.current!.height
           }
           const wangle = Math.atan2(dh.targetY! - dh.y, dh.targetX - dh.x)
-          dh.x += Math.cos(wangle) * HUMAN_BASE_SPEED
-          dh.y += Math.sin(wangle) * HUMAN_BASE_SPEED
+          // Smoothly rotate towards movement
+          dh.angle += (wangle - dh.angle) * 0.1
+          dh.x += Math.cos(dh.angle) * HUMAN_BASE_SPEED
+          dh.y += Math.sin(dh.angle) * HUMAN_BASE_SPEED
         }
         
-        // Boundaries
-        dh.x = Math.max(0, Math.min(canvasRef.current!.width, dh.x))
-        dh.y = Math.max(0, Math.min(canvasRef.current!.height, dh.y))
+        // Soft Boundaries
+        if (dh.x < 0) dh.x = canvasRef.current!.width
+        if (dh.x > canvasRef.current!.width) dh.x = 0
+        if (dh.y < 0) dh.y = canvasRef.current!.height
+        if (dh.y > canvasRef.current!.height) dh.y = 0
+        
         return dh
       })
 
@@ -340,12 +385,11 @@ export default function GardenGame() {
       const headX = head.x
       const headY = head.y
       
-      // Eat Humans
+      // Eat Humans (Generous hitbox for "Easy" mode)
       const aliveHumans = newHumans.filter(h => {
         const d = Math.hypot(headX - h.x, headY - h.y)
-        if (d < 40) {
+        if (d < 50) {
             prev.score += 1
-            // Grow
             const last = newSnake[newSnake.length-1]
             newSnake.push({...last, z: last.z + SEGMENT_DISTANCE})
             return false
@@ -353,20 +397,15 @@ export default function GardenGame() {
         return true
       })
 
-      if (aliveHumans.length < HUMAN_COUNT) {
-        aliveHumans.push(spawnHuman(canvasRef.current!.width, canvasRef.current!.height, prev.rocks))
+      while (aliveHumans.length < HUMAN_COUNT) {
+        aliveHumans.push(spawnHuman(canvasRef.current!.width, canvasRef.current!.height))
       }
 
-      // Hit Rocks
+      // Hit Rocks (Generous hitboxes)
       for (const rock of prev.rocks) {
-        if (Math.hypot(headX - rock.x, headY - rock.y) < rock.radius + 10) {
+        if (Math.hypot(headX - rock.x, headY - rock.y) < rock.radius * 0.7) {
           return { ...prev, isGameOver: true }
         }
-      }
-
-      // Walls
-      if (headX < -50 || headX > canvasRef.current!.width + 50 || headY < -50 || headY > canvasRef.current!.height + 50) {
-         return { ...prev, isGameOver: true }
       }
 
       return { ...prev, snake: newSnake, humans: aliveHumans }
@@ -403,17 +442,21 @@ export default function GardenGame() {
 
     ctx.clearRect(0, 0, w, h)
     
-    // 3D Ground
+    // Background
+    ctx.fillStyle = '#051205'
+    ctx.fillRect(0, 0, w, h)
+
+    // Garden Floor (3D Gradient)
     const grad = ctx.createLinearGradient(0, h/2, 0, h)
     grad.addColorStop(0, '#064e3b')
     grad.addColorStop(1, '#022c22')
     ctx.fillStyle = grad
-    ctx.fillRect(0, 0, w, h)
+    ctx.fillRect(0, h/3, w, h)
 
-    // Grid lines for perspective
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)'
+    // Perspective Lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)'
     ctx.lineWidth = 1
-    for (let i = 0; i < 20; i++) {
+    for (let i = -10; i < 30; i++) {
         const x = (i / 20) * w
         const p1 = project(x, 0, 0, w, h)
         const p2 = project(x, h, 2000, w, h)
@@ -429,10 +472,10 @@ export default function GardenGame() {
   }, [gameState])
 
   return (
-    <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-black rounded-xl shadow-2xl border-4 border-yellow-600/50">
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-6 bg-black/80 backdrop-blur-md px-8 py-3 rounded-2xl border border-yellow-600/30 shadow-2xl">
+    <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-black rounded-xl shadow-2xl border-4 border-yellow-600/50 group">
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-6 bg-black/80 backdrop-blur-md px-8 py-3 rounded-2xl border border-yellow-600/30 shadow-2xl transition-all group-hover:scale-105">
         <div className="flex items-center gap-3">
-          <Trophy className="w-6 h-6 text-yellow-400" />
+          <Trophy className="w-6 h-6 text-yellow-400 animate-pulse" />
           <span className="text-2xl font-black text-white tracking-wider">HARVEST: {gameState.score}</span>
         </div>
       </div>
@@ -443,27 +486,31 @@ export default function GardenGame() {
         className="game-canvas w-full h-full block cursor-none"
       />
 
+      <div className="absolute bottom-4 left-4 text-white/40 text-[10px] uppercase font-bold tracking-widest pointer-events-none">
+        Move mouse to guide the ancient Long
+      </div>
+
       {gameState.isGameOver && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/90 backdrop-blur-xl animate-in fade-in duration-500">
-          <div className="bg-zinc-900 border-2 border-yellow-600/50 p-10 rounded-[2.5rem] text-center max-w-sm w-full mx-4 shadow-[0_0_100px_rgba(234,179,8,0.2)]">
-            <div className="w-24 h-24 bg-red-900/40 rounded-full flex items-center justify-center mx-auto mb-8 border border-red-500/30">
-              <Skull className="w-12 h-12 text-red-500" />
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/95 backdrop-blur-xl animate-in fade-in duration-700">
+          <div className="bg-zinc-950 border-2 border-yellow-600/40 p-12 rounded-[3rem] text-center max-w-sm w-full mx-4 shadow-[0_0_120px_rgba(234,179,8,0.15)]">
+            <div className="w-28 h-28 bg-red-950/30 rounded-full flex items-center justify-center mx-auto mb-10 border-2 border-red-600/20">
+              <Skull className="w-14 h-14 text-red-500" />
             </div>
-            <h2 className="text-4xl font-black text-white mb-3 tracking-tighter uppercase italic">Legend Fallen</h2>
-            <p className="text-zinc-400 mb-8 font-medium">The mortal realm reclaimed its territory.</p>
+            <h2 className="text-5xl font-black text-white mb-4 tracking-tighter uppercase italic">Legend Fallen</h2>
+            <p className="text-zinc-500 mb-10 font-medium leading-relaxed">The celestial spirit returns to the stars.</p>
             
-            <div className="bg-black/40 p-6 rounded-3xl mb-10 flex justify-between items-center border border-white/5">
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">Souls Collected</span>
-              <span className="text-4xl font-black text-yellow-500">{gameState.score}</span>
+            <div className="bg-black/60 p-8 rounded-3xl mb-12 flex justify-between items-center border border-white/5">
+              <span className="text-xs font-black uppercase tracking-[0.3em] text-zinc-600">Harvest</span>
+              <span className="text-5xl font-black text-yellow-500">{gameState.score}</span>
             </div>
 
             <Button 
               onClick={initGame} 
               size="lg" 
-              className="w-full h-16 rounded-2xl text-xl font-bold gap-3 bg-yellow-600 hover:bg-yellow-500 text-black transition-all"
+              className="w-full h-20 rounded-2xl text-2xl font-black gap-4 bg-yellow-600 hover:bg-yellow-500 text-black shadow-xl shadow-yellow-600/20 active:scale-95 transition-all"
             >
-              <RefreshCcw className="w-6 h-6" />
-              REINCARNATE
+              <RefreshCcw className="w-7 h-7" />
+              REBORN
             </Button>
           </div>
         </div>
