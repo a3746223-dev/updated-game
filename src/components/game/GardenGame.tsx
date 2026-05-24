@@ -2,7 +2,7 @@
 
 import React, { useRef, useEffect, useState, useCallback } from 'react'
 import { Button } from "@/components/ui/button"
-import { Trophy, RefreshCcw, Skull } from "lucide-react"
+import { Trophy, RefreshCcw, Skull, Flame } from "lucide-react"
 
 interface Point {
   x: number
@@ -15,28 +15,37 @@ interface Rock {
   radius: number
 }
 
+interface MouseState extends Point {
+  targetX?: number
+  targetY?: number
+  isFleeing: boolean
+}
+
 interface GameState {
   snake: Point[]
-  mouse: Point
+  mouse: MouseState
   rocks: Rock[]
   score: number
   isGameOver: boolean
 }
 
-const SNAKE_SPEED = 0.08
+const DRAGON_SPEED = 0.08
+const MOUSE_BASE_SPEED = 2
+const MOUSE_FLEE_SPEED = 4.5
+const FLEE_DISTANCE = 180
 const SEGMENT_DISTANCE = 15
-const SNAKE_LENGTH_START = 10
-const ROCK_COUNT = 8
-const MOUSE_RADIUS = 10
-const ROCK_MIN_RADIUS = 20
-const ROCK_MAX_RADIUS = 40
+const SNAKE_LENGTH_START = 12
+const ROCK_COUNT = 10
+const MOUSE_RADIUS = 8
+const ROCK_MIN_RADIUS = 25
+const ROCK_MAX_RADIUS = 50
 
 export default function GardenGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [gameState, setGameState] = useState<GameState>({
     snake: [],
-    mouse: { x: 0, y: 0 },
+    mouse: { x: 0, y: 0, isFleeing: false },
     rocks: [],
     score: 0,
     isGameOver: false,
@@ -49,7 +58,8 @@ export default function GardenGame() {
     for (let i = 0; i < ROCK_COUNT; i++) {
       let rock: Rock
       let tooClose = true
-      while (tooClose) {
+      let attempts = 0
+      while (tooClose && attempts < 50) {
         rock = {
           x: Math.random() * width,
           y: Math.random() * height,
@@ -57,29 +67,22 @@ export default function GardenGame() {
         }
         const distToHead = Math.hypot(rock.x - snakeHead.x, rock.y - snakeHead.y)
         if (distToHead > 150) tooClose = false
-        newRocks.push(rock)
+        if (!tooClose) newRocks.push(rock)
+        attempts++
       }
     }
     return newRocks
   }
 
-  const spawnMouse = (width: number, height: number, rocks: Rock[]): Point => {
-    let point: Point = { x: 0, y: 0 }
-    let valid = false
-    while (!valid) {
-      point = {
-        x: MOUSE_RADIUS + Math.random() * (width - MOUSE_RADIUS * 2),
-        y: MOUSE_RADIUS + Math.random() * (height - MOUSE_RADIUS * 2),
-      }
-      valid = true
-      for (const rock of rocks) {
-        if (Math.hypot(point.x - rock.x, point.y - rock.y) < rock.radius + MOUSE_RADIUS + 10) {
-          valid = false
-          break
-        }
-      }
+  const spawnMouse = (width: number, height: number, rocks: Rock[]): MouseState => {
+    // Pick a random rock to emerge from
+    const sourceRock = rocks[Math.floor(Math.random() * rocks.length)]
+    const angle = Math.random() * Math.PI * 2
+    return {
+      x: sourceRock.x + Math.cos(angle) * (sourceRock.radius + 10),
+      y: sourceRock.y + Math.sin(angle) * (sourceRock.radius + 10),
+      isFleeing: false
     }
-    return point
   }
 
   const initGame = useCallback(() => {
@@ -116,20 +119,31 @@ export default function GardenGame() {
     return () => window.removeEventListener('resize', handleResize)
   }, [initGame])
 
-  const drawSnake = (ctx: CanvasRenderingContext2D, snake: Point[]) => {
+  const drawDragon = (ctx: CanvasRenderingContext2D, snake: Point[]) => {
     if (snake.length < 2) return
 
-    // Draw Body
+    // Draw Body with scales
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = '#2EBD5B'
-    ctx.lineWidth = 20
-    ctx.beginPath()
-    ctx.moveTo(snake[0].x, snake[0].y)
-    for (let i = 1; i < snake.length; i++) {
-      ctx.lineTo(snake[i].x, snake[i].y)
-    }
-    ctx.stroke()
+    
+    snake.forEach((segment, i) => {
+      const size = 22 - (i * 0.5)
+      const colorIntensity = Math.max(30, 60 - i * 2)
+      ctx.fillStyle = `hsl(142, 70%, ${colorIntensity}%)`
+      
+      ctx.beginPath()
+      ctx.arc(segment.x, segment.y, Math.max(5, size), 0, Math.PI * 2)
+      ctx.fill()
+      
+      // Scale detail
+      if (i % 2 === 0) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(segment.x, segment.y, Math.max(2, size - 4), 0, Math.PI)
+        ctx.stroke()
+      }
+    })
 
     // Draw Wings on Head
     const head = snake[0]
@@ -140,81 +154,113 @@ export default function GardenGame() {
     ctx.translate(head.x, head.y)
     ctx.rotate(angle)
 
-    // Wing Left
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
-    ctx.beginPath()
-    ctx.ellipse(-10, -20, 25, 10, -Math.PI / 4, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = '#fff'
+    // Dragon Wings (larger and more jagged)
+    ctx.fillStyle = 'rgba(40, 40, 40, 0.6)'
+    ctx.strokeStyle = '#1e8e3d'
     ctx.lineWidth = 2
+
+    // Left Wing
+    ctx.beginPath()
+    ctx.moveTo(-5, -10)
+    ctx.lineTo(-40, -45)
+    ctx.lineTo(-20, -35)
+    ctx.lineTo(-35, -25)
+    ctx.lineTo(-10, -15)
+    ctx.closePath()
+    ctx.fill()
     ctx.stroke()
 
-    // Wing Right
+    // Right Wing
     ctx.beginPath()
-    ctx.ellipse(-10, 20, 25, 10, Math.PI / 4, 0, Math.PI * 2)
+    ctx.moveTo(-5, 10)
+    ctx.lineTo(-40, 45)
+    ctx.lineTo(-20, 35)
+    ctx.lineTo(-35, 25)
+    ctx.lineTo(-10, 15)
+    ctx.closePath()
     ctx.fill()
     ctx.stroke()
 
-    // Head details
-    ctx.fillStyle = '#1e8e3d'
+    // Dragon Head
+    ctx.fillStyle = '#14532d'
     ctx.beginPath()
-    ctx.arc(0, 0, 12, 0, Math.PI * 2)
+    ctx.ellipse(5, 0, 18, 14, 0, 0, Math.PI * 2)
     ctx.fill()
 
-    // Eyes
-    ctx.fillStyle = 'white'
+    // Horns
+    ctx.fillStyle = '#fef3c7'
     ctx.beginPath()
-    ctx.arc(6, -5, 3, 0, Math.PI * 2)
-    ctx.arc(6, 5, 3, 0, Math.PI * 2)
+    ctx.moveTo(-5, -8)
+    ctx.lineTo(-15, -18)
+    ctx.lineTo(-8, -10)
     ctx.fill()
-    ctx.fillStyle = 'black'
     ctx.beginPath()
-    ctx.arc(7, -5, 1.5, 0, Math.PI * 2)
-    ctx.arc(7, 5, 1.5, 0, Math.PI * 2)
+    ctx.moveTo(-5, 8)
+    ctx.lineTo(-15, 18)
+    ctx.lineTo(-8, 10)
     ctx.fill()
+
+    // Glowing Eyes
+    ctx.shadowBlur = 10
+    ctx.shadowColor = '#fbbf24'
+    ctx.fillStyle = '#fbbf24'
+    ctx.beginPath()
+    ctx.arc(10, -6, 4, 0, Math.PI * 2)
+    ctx.arc(10, 6, 4, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.shadowBlur = 0
 
     ctx.restore()
   }
 
-  const drawMouse = (ctx: CanvasRenderingContext2D, mouse: Point) => {
+  const drawMouse = (ctx: CanvasRenderingContext2D, mouse: MouseState) => {
     ctx.save()
     ctx.translate(mouse.x, mouse.y)
     
+    // Alert state visual
+    if (mouse.isFleeing) {
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)'
+        ctx.setLineDash([2, 2])
+        ctx.beginPath()
+        ctx.arc(0, 0, 15, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.setLineDash([])
+    }
+
     // Body
-    ctx.fillStyle = '#B8F270'
+    ctx.fillStyle = mouse.isFleeing ? '#f87171' : '#a3e635'
     ctx.beginPath()
-    ctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2)
+    ctx.ellipse(0, 0, 8, 6, 0, 0, Math.PI * 2)
     ctx.fill()
 
     // Ears
     ctx.beginPath()
-    ctx.arc(-5, -5, 4, 0, Math.PI * 2)
-    ctx.arc(-5, 5, 4, 0, Math.PI * 2)
+    ctx.arc(-4, -4, 3, 0, Math.PI * 2)
+    ctx.arc(-4, 4, 3, 0, Math.PI * 2)
     ctx.fill()
-
-    // Tail
-    ctx.strokeStyle = '#B8F270'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(-10, 0)
-    ctx.quadraticCurveTo(-15, 5, -20, 0)
-    ctx.stroke()
 
     ctx.restore()
   }
 
   const drawRocks = (ctx: CanvasRenderingContext2D, rocks: Rock[]) => {
     rocks.forEach(rock => {
-      ctx.fillStyle = '#8e8e8e'
+      // Create gradient for realistic rock
+      const grad = ctx.createRadialGradient(rock.x - rock.radius * 0.3, rock.y - rock.radius * 0.3, 0, rock.x, rock.y, rock.radius)
+      grad.addColorStop(0, '#a1a1aa')
+      grad.addColorStop(1, '#52525b')
+      
+      ctx.fillStyle = grad
       ctx.beginPath()
       ctx.arc(rock.x, rock.y, rock.radius, 0, Math.PI * 2)
       ctx.fill()
       
-      // Rock texture
-      ctx.fillStyle = '#7a7a7a'
+      // Cracks
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)'
+      ctx.lineWidth = 1
       ctx.beginPath()
-      ctx.arc(rock.x - rock.radius * 0.3, rock.y - rock.radius * 0.3, rock.radius * 0.2, 0, Math.PI * 2)
-      ctx.fill()
+      ctx.moveTo(rock.x - rock.radius * 0.5, rock.y)
+      ctx.lineTo(rock.x - rock.radius * 0.2, rock.y + rock.radius * 0.3)
+      ctx.stroke()
     })
   }
 
@@ -226,19 +272,19 @@ export default function GardenGame() {
     setGameState(prev => {
       const newSnake = [...prev.snake]
       const head = newSnake[0]
-      const target = mousePosRef.current
+      const playerTarget = mousePosRef.current
 
-      // Move Head towards mouse
-      const dx = target.x - head.x
-      const dy = target.y - head.y
-      const dist = Math.hypot(dx, dy)
+      // 1. Update Dragon Head
+      const dx = playerTarget.x - head.x
+      const dy = playerTarget.y - head.y
+      const distToPlayer = Math.hypot(dx, dy)
       
-      if (dist > 2) {
-        head.x += dx * SNAKE_SPEED
-        head.y += dy * SNAKE_SPEED
+      if (distToPlayer > 2) {
+        head.x += dx * DRAGON_SPEED
+        head.y += dy * DRAGON_SPEED
       }
 
-      // Move body segments to follow
+      // 2. Update Body Segments
       for (let i = 1; i < newSnake.length; i++) {
         const cur = newSnake[i]
         const parent = newSnake[i - 1]
@@ -253,11 +299,54 @@ export default function GardenGame() {
         }
       }
 
-      // Collision Check: Mouse
-      if (Math.hypot(head.x - prev.mouse.x, head.y - prev.mouse.y) < 25) {
+      // 3. Update Mouse AI
+      const newMouse = { ...prev.mouse }
+      const distDragonToMouse = Math.hypot(head.x - newMouse.x, head.y - newMouse.y)
+      
+      if (distDragonToMouse < FLEE_DISTANCE) {
+        newMouse.isFleeing = true
+        // Flee towards nearest rock
+        let nearestRock = prev.rocks[0]
+        let minDist = Math.hypot(newMouse.x - nearestRock.x, newMouse.y - nearestRock.y)
+        
+        prev.rocks.forEach(rock => {
+          const d = Math.hypot(newMouse.x - rock.x, newMouse.y - rock.y)
+          if (d < minDist) {
+            minDist = d
+            nearestRock = rock
+          }
+        })
+
+        // Move away from dragon OR towards rock
+        const fdx = newMouse.x - head.x
+        const fdy = newMouse.y - head.y
+        const fangle = Math.atan2(fdy, fdx)
+        
+        newMouse.x += Math.cos(fangle) * MOUSE_FLEE_SPEED
+        newMouse.y += Math.sin(fangle) * MOUSE_FLEE_SPEED
+
+        // Stay within bounds
+        newMouse.x = Math.max(10, Math.min(canvasRef.current!.width - 10, newMouse.x))
+        newMouse.y = Math.max(10, Math.min(canvasRef.current!.height - 10, newMouse.y))
+      } else {
+        newMouse.isFleeing = false
+        // Casual movement (wandering)
+        if (!newMouse.targetX || Math.hypot(newMouse.x - newMouse.targetX, newMouse.y - newMouse.targetY!) < 5) {
+            newMouse.targetX = Math.random() * canvasRef.current!.width
+            newMouse.targetY = Math.random() * canvasRef.current!.height
+        }
+        const wdx = newMouse.targetX - newMouse.x
+        const wdy = newMouse.targetY! - newMouse.y
+        const wangle = Math.atan2(wdy, wdx)
+        newMouse.x += Math.cos(wangle) * MOUSE_BASE_SPEED
+        newMouse.y += Math.sin(wangle) * MOUSE_BASE_SPEED
+      }
+
+      // 4. Collision Check: Dragon eats Mouse
+      if (distDragonToMouse < 30) {
         const newScore = prev.score + 1
-        // Grow snake
         const last = newSnake[newSnake.length - 1]
+        // Grow more significantly for a dragon
         newSnake.push({ x: last.x, y: last.y })
         return {
           ...prev,
@@ -267,19 +356,19 @@ export default function GardenGame() {
         }
       }
 
-      // Collision Check: Rocks
+      // 5. Collision Check: Dragon hits Rocks
       for (const rock of prev.rocks) {
-        if (Math.hypot(head.x - rock.x, head.y - rock.y) < rock.radius + 10) {
+        if (Math.hypot(head.x - rock.x, head.y - rock.y) < rock.radius + 12) {
           return { ...prev, isGameOver: true }
         }
       }
 
-      // Collision Check: Walls
+      // 6. Collision Check: Walls
       if (head.x < 0 || head.x > canvasRef.current!.width || head.y < 0 || head.y > canvasRef.current!.height) {
          return { ...prev, isGameOver: true }
       }
 
-      return { ...prev, snake: newSnake }
+      return { ...prev, snake: newSnake, mouse: newMouse }
     })
 
     requestAnimationFrame(update)
@@ -310,72 +399,71 @@ export default function GardenGame() {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     
-    // Draw background texture (subtle garden patterns)
-    ctx.fillStyle = '#ECF7EE'
+    // Background
+    ctx.fillStyle = '#143d1a' // Darker, more realistic forest floor
     ctx.fillRect(0, 0, canvas.width, canvas.height)
     
-    // Some "grass" tufts
-    ctx.strokeStyle = '#d4edda'
-    ctx.lineWidth = 1
-    for (let i = 0; i < 50; i++) {
-        const gx = (i * 137) % canvas.width
-        const gy = (i * 271) % canvas.height
+    // Moss and dirt patches
+    for (let i = 0; i < 40; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#1a4721' : '#1e3a1e'
         ctx.beginPath()
-        ctx.moveTo(gx, gy)
-        ctx.lineTo(gx - 5, gy - 10)
-        ctx.moveTo(gx, gy)
-        ctx.lineTo(gx + 5, gy - 10)
-        ctx.stroke()
+        ctx.arc((i * 123) % canvas.width, (i * 321) % canvas.height, 40 + (i % 30), 0, Math.PI * 2)
+        ctx.fill()
     }
 
     drawRocks(ctx, gameState.rocks)
     drawMouse(ctx, gameState.mouse)
-    drawSnake(ctx, gameState.snake)
+    drawDragon(ctx, gameState.snake)
   }, [gameState])
 
   return (
-    <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-background rounded-xl shadow-2xl border-4 border-primary/20">
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-4 bg-white/80 backdrop-blur-sm px-6 py-2 rounded-full border border-primary/20 shadow-lg">
+    <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-[#0a2e0d] rounded-xl shadow-2xl border-4 border-primary/40">
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-6 bg-black/60 backdrop-blur-md px-8 py-3 rounded-2xl border border-primary/30 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <Trophy className="w-6 h-6 text-yellow-400" />
+          <span className="text-2xl font-black text-white tracking-wider">SCORE: {gameState.score}</span>
+        </div>
+        <div className="h-8 w-px bg-white/10" />
         <div className="flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-accent" />
-          <span className="text-xl font-bold text-primary">Score: {gameState.score}</span>
+          <Flame className="w-5 h-5 text-orange-500 animate-pulse" />
+          <span className="text-xs font-bold text-primary-foreground/70 uppercase">Dragon Active</span>
         </div>
       </div>
 
       <canvas
         ref={canvasRef}
         onMouseMove={onMouseMove}
-        className="game-canvas w-full h-full block"
+        className="game-canvas w-full h-full block cursor-crosshair"
       />
 
       {gameState.isGameOver && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
-          <div className="bg-white p-8 rounded-3xl shadow-2xl text-center max-w-sm w-full mx-4 transform animate-in zoom-in-95 duration-300">
-            <div className="w-20 h-20 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-6">
-              <Skull className="w-10 h-10 text-destructive" />
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/80 backdrop-blur-xl animate-in fade-in duration-500">
+          <div className="bg-zinc-900 border border-white/10 p-10 rounded-[2.5rem] shadow-[0_0_50px_rgba(0,0,0,0.5)] text-center max-w-sm w-full mx-4 transform animate-in zoom-in-95 slide-in-from-bottom-10 duration-500">
+            <div className="w-24 h-24 bg-destructive/20 rounded-full flex items-center justify-center mx-auto mb-8 border border-destructive/30">
+              <Skull className="w-12 h-12 text-destructive" />
             </div>
-            <h2 className="text-3xl font-black text-primary mb-2">Game Over!</h2>
-            <p className="text-muted-foreground mb-6">Your snake hit a rock in the garden.</p>
+            <h2 className="text-4xl font-black text-white mb-3 tracking-tighter">FALLEN DRAGON</h2>
+            <p className="text-zinc-400 mb-8 font-medium">The garden rocks were too much for your wings.</p>
             
-            <div className="bg-muted p-4 rounded-2xl mb-8 flex justify-between items-center">
-              <span className="text-sm font-medium uppercase tracking-wider text-muted-foreground">Final Score</span>
-              <span className="text-3xl font-black text-primary">{gameState.score}</span>
+            <div className="bg-black/40 p-6 rounded-3xl mb-10 flex justify-between items-center border border-white/5">
+              <span className="text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">Prey Caught</span>
+              <span className="text-4xl font-black text-primary drop-shadow-[0_0_10px_rgba(34,197,94,0.3)]">{gameState.score}</span>
             </div>
 
             <Button 
               onClick={initGame} 
               size="lg" 
-              className="w-full h-14 rounded-2xl text-lg font-bold gap-2 shadow-lg shadow-primary/20 hover:scale-105 transition-transform"
+              className="w-full h-16 rounded-2xl text-xl font-bold gap-3 shadow-xl hover:scale-[1.02] active:scale-95 transition-all bg-primary hover:bg-primary/90"
             >
-              <RefreshCcw className="w-5 h-5" />
-              Try Again
+              <RefreshCcw className="w-6 h-6" />
+              RESURRECT
             </Button>
           </div>
         </div>
       )}
 
-      <div className="absolute bottom-4 right-4 text-xs text-muted-foreground/50 pointer-events-none">
-        Move mouse to control the winged snake. Eat the lime mice!
+      <div className="absolute bottom-4 left-4 text-[10px] font-bold text-white/30 uppercase tracking-widest pointer-events-none">
+        Dragon Flight Simulator v2.0 • Hiding Mice AI Enabled
       </div>
     </div>
   )
