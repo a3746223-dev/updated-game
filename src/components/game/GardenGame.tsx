@@ -41,11 +41,11 @@ const CAMERA_HEIGHT = 150
 const DRAGON_SPEED = 0.15 
 const HUMAN_BASE_SPEED = 0.6
 const HUMAN_FLEE_SPEED = 1.8
-const FLEE_DISTANCE = 180
+const FLEE_DISTANCE = 220
 const SEGMENT_DISTANCE = 15
 const SNAKE_LENGTH_START = 15
-const ROCK_COUNT = 10
-const HUMAN_COUNT = 4
+const ROCK_COUNT = 8
+const HUMAN_COUNT = 5
 
 export default function GardenGame() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -75,8 +75,8 @@ export default function GardenGame() {
       newRocks.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        radius: 25 + Math.random() * 40,
-        color: ['#1e293b', '#0f172a', '#334155'][Math.floor(Math.random() * 3)]
+        radius: 30 + Math.random() * 50,
+        color: ['#1e293b', '#0f172a', '#1a2e35'][Math.floor(Math.random() * 3)]
       })
     }
     return newRocks
@@ -141,36 +141,40 @@ export default function GardenGame() {
     for (let i = snake.length - 1; i >= 0; i--) {
       const segment = snake[i]
       const { x, y, scale } = project(segment.x, segment.y, segment.z, width, height)
-      const size = (38 - i * 1.5) * scale
+      const size = (40 - i * 1.6) * scale
       if (size < 1) continue
 
       ctx.save()
       ctx.translate(x, y)
 
       // Segment Shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'
+      ctx.fillStyle = 'rgba(0,0,0,0.3)'
       ctx.beginPath()
-      ctx.ellipse(0, 15 * scale, size, size * 0.4, 0, 0, Math.PI * 2)
+      ctx.ellipse(0, 15 * scale, size * 1.2, size * 0.5, 0, 0, Math.PI * 2)
       ctx.fill()
 
-      // Dragon Scale Body
-      const hue = 145 + Math.sin(i * 0.3 + Date.now() * 0.003) * 15
-      ctx.fillStyle = `hsl(${hue}, 85%, ${40 - i * 0.5}%)`
-      ctx.shadowBlur = 12 * scale
-      ctx.shadowColor = `hsla(${hue}, 80%, 50%, 0.3)`
+      // Dragon Body
+      const hue = 140 + Math.sin(i * 0.3 + Date.now() * 0.003) * 20
+      const grad = ctx.createRadialGradient(-size*0.3, -size*0.3, 0, 0, 0, size)
+      grad.addColorStop(0, `hsl(${hue}, 80%, 55%)`)
+      grad.addColorStop(1, `hsl(${hue}, 90%, 30%)`)
+      
+      ctx.fillStyle = grad
+      ctx.shadowBlur = 15 * scale
+      ctx.shadowColor = `hsla(${hue}, 80%, 50%, 0.4)`
       
       ctx.beginPath()
       ctx.arc(0, 0, size, 0, Math.PI * 2)
       ctx.fill()
 
-      // Detail Spikes
-      if (i % 3 === 0) {
-        ctx.strokeStyle = '#facc15'
-        ctx.lineWidth = 4 * scale
+      // Mane / Spikes
+      if (i % 2 === 0) {
+        ctx.fillStyle = '#facc15'
         ctx.beginPath()
         ctx.moveTo(-size, 0)
-        ctx.lineTo(-size * 1.5, -size * 0.8)
-        ctx.stroke()
+        ctx.lineTo(-size * 1.4, -size * 0.4)
+        ctx.lineTo(-size, -size * 0.2)
+        ctx.fill()
       }
 
       ctx.restore()
@@ -183,39 +187,40 @@ export default function GardenGame() {
         ctx.translate(x, y)
         ctx.rotate(angle)
 
-        // Snout
+        // Dragon Head
         ctx.fillStyle = '#064e3b'
         ctx.beginPath()
-        ctx.ellipse(20 * scale, 0, 32 * scale, 24 * scale, 0, 0, Math.PI * 2)
+        ctx.ellipse(22 * scale, 0, 35 * scale, 26 * scale, 0, 0, Math.PI * 2)
         ctx.fill()
 
         // Gold Horns
         ctx.strokeStyle = '#fbbf24'
-        ctx.lineWidth = 5 * scale
+        ctx.lineWidth = 6 * scale
+        ctx.lineCap = 'round'
         ctx.beginPath()
-        ctx.moveTo(0, -12 * scale)
-        ctx.quadraticCurveTo(-25 * scale, -35 * scale, -45 * scale, -30 * scale)
-        ctx.moveTo(0, 12 * scale)
-        ctx.quadraticCurveTo(-25 * scale, 35 * scale, -45 * scale, 30 * scale)
+        ctx.moveTo(0, -14 * scale)
+        ctx.quadraticCurveTo(-30 * scale, -40 * scale, -55 * scale, -35 * scale)
+        ctx.moveTo(0, 14 * scale)
+        ctx.quadraticCurveTo(-30 * scale, 40 * scale, -55 * scale, 35 * scale)
         ctx.stroke()
 
         // Whiskers
         ctx.strokeStyle = '#fde047'
         ctx.lineWidth = 2 * scale
         ctx.beginPath()
-        ctx.moveTo(18 * scale, -14 * scale)
-        ctx.bezierCurveTo(55 * scale, -45 * scale, 75 * scale, -25 * scale, 100 * scale, -60 * scale)
-        ctx.moveTo(18 * scale, 14 * scale)
-        ctx.bezierCurveTo(55 * scale, 45 * scale, 75 * scale, 25 * scale, 100 * scale, 60 * scale)
+        ctx.moveTo(20 * scale, -15 * scale)
+        ctx.bezierCurveTo(60 * scale, -50 * scale, 80 * scale, -30 * scale, 110 * scale, -70 * scale)
+        ctx.moveTo(20 * scale, 15 * scale)
+        ctx.bezierCurveTo(60 * scale, 50 * scale, 80 * scale, 30 * scale, 110 * scale, 70 * scale)
         ctx.stroke()
 
         // Glowing Eyes
-        ctx.shadowBlur = 30 * scale
+        ctx.shadowBlur = 35 * scale
         ctx.shadowColor = '#fbbf24'
         ctx.fillStyle = '#fff'
         ctx.beginPath()
-        ctx.arc(18 * scale, -12 * scale, 7 * scale, 0, Math.PI * 2)
-        ctx.arc(18 * scale, 12 * scale, 7 * scale, 0, Math.PI * 2)
+        ctx.arc(20 * scale, -14 * scale, 8 * scale, 0, Math.PI * 2)
+        ctx.arc(20 * scale, 14 * scale, 8 * scale, 0, Math.PI * 2)
         ctx.fill()
 
         ctx.restore()
@@ -225,43 +230,43 @@ export default function GardenGame() {
 
   const drawHuman = (ctx: CanvasRenderingContext2D, human: HumanState, width: number, height: number) => {
     const { x, y, scale } = project(human.x, human.y, human.z, width, height)
-    const s = 20 * scale
+    const s = 22 * scale
     
     ctx.save()
     ctx.translate(x, y)
     
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.4)'
     ctx.beginPath()
-    ctx.ellipse(0, s * 0.9, s * 0.9, s * 0.45, 0, 0, Math.PI * 2)
+    ctx.ellipse(0, s * 0.9, s * 1.1, s * 0.5, 0, 0, Math.PI * 2)
     ctx.fill()
 
-    const legSwing = Math.sin(human.animationFrame * 0.2) * s * 0.6
     ctx.rotate(human.angle + Math.PI / 2)
 
-    // Shirt
-    ctx.fillStyle = '#475569'
+    // Body (Shirt)
+    ctx.fillStyle = '#334155'
     ctx.beginPath()
-    ctx.ellipse(0, 0, s * 1.1, s * 0.7, 0, 0, Math.PI * 2)
+    ctx.ellipse(0, 0, s * 1.2, s * 0.8, 0, 0, Math.PI * 2)
     ctx.fill()
 
-    // Skin (Arms/Head)
+    // Head (Skin)
     ctx.fillStyle = '#fecaca'
     ctx.beginPath()
-    ctx.arc(0, -s * 0.3, s * 0.6, 0, Math.PI * 2)
+    ctx.arc(0, -s * 0.4, s * 0.65, 0, Math.PI * 2)
     ctx.fill()
 
     // Hair
-    ctx.fillStyle = '#0f172a'
+    ctx.fillStyle = '#1e293b'
     ctx.beginPath()
-    ctx.arc(0, -s * 0.4, s * 0.55, Math.PI, 0)
+    ctx.arc(0, -s * 0.5, s * 0.6, Math.PI, 0)
     ctx.fill()
 
     if (human.isFleeing) {
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.6)'
-        ctx.lineWidth = 2 * scale
-        ctx.setLineDash([5 * scale, 5 * scale])
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)'
+        ctx.lineWidth = 3 * scale
+        ctx.setLineDash([6 * scale, 6 * scale])
         ctx.beginPath()
-        ctx.arc(0, 0, s * 3, 0, Math.PI * 2)
+        ctx.arc(0, 0, s * 3.5, 0, Math.PI * 2)
         ctx.stroke()
         ctx.setLineDash([])
     }
@@ -275,9 +280,9 @@ export default function GardenGame() {
       const r = rock.radius * scale
       if (r < 1) return
 
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'
       ctx.beginPath()
-      ctx.ellipse(x, y + r * 0.5, r * 1.3, r * 0.7, 0, 0, Math.PI * 2)
+      ctx.ellipse(x, y + r * 0.6, r * 1.4, r * 0.8, 0, 0, Math.PI * 2)
       ctx.fill()
 
       const grad = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, 0, x, y, r)
@@ -357,10 +362,11 @@ export default function GardenGame() {
           dh.y += Math.sin(dh.angle) * HUMAN_BASE_SPEED
         }
         
-        if (dh.x < 0) dh.x = canvasWidth
-        if (dh.x > canvasWidth) dh.x = 0
-        if (dh.y < 0) dh.y = canvasHeight
-        if (dh.y > canvasHeight) dh.y = 0
+        // Wrap around
+        if (dh.x < -50) dh.x = canvasWidth + 50
+        if (dh.x > canvasWidth + 50) dh.x = -50
+        if (dh.y < -50) dh.y = canvasHeight + 50
+        if (dh.y > canvasHeight + 50) dh.y = -50
         
         return dh
       })
@@ -371,7 +377,7 @@ export default function GardenGame() {
       
       const aliveHumans = newHumans.filter(h => {
         const d = Math.hypot(headX - h.x, headY - h.y)
-        if (d < 60) {
+        if (d < 65) {
             newScore += 1
             const last = newSnake[newSnake.length-1]
             newSnake.push({...last, z: last.z + SEGMENT_DISTANCE})
@@ -385,7 +391,7 @@ export default function GardenGame() {
       }
 
       for (const rock of prev.rocks) {
-        if (Math.hypot(headX - rock.x, headY - rock.y) < rock.radius * 0.75) {
+        if (Math.hypot(headX - rock.x, headY - rock.y) < rock.radius * 0.8) {
           return { ...prev, isGameOver: true }
         }
       }
@@ -424,28 +430,31 @@ export default function GardenGame() {
 
     ctx.clearRect(0, 0, w, h)
     
-    // Background (Dark Forest Void)
-    ctx.fillStyle = '#020602'
-    ctx.fillRect(0, 0, w, h)
-
-    // Garden Floor (Large coverage)
-    const floorY = h * 0.4
-    const floorGrad = ctx.createLinearGradient(0, floorY, 0, h)
-    floorGrad.addColorStop(0, '#064e3b')
+    // Immersive Garden Floor
+    const floorGrad = ctx.createRadialGradient(w/2, h/2, 0, w/2, h/2, Math.max(w, h))
+    floorGrad.addColorStop(0, '#0a4235')
     floorGrad.addColorStop(1, '#021812')
     ctx.fillStyle = floorGrad
-    ctx.fillRect(0, floorY, w, h - floorY)
+    ctx.fillRect(0, 0, w, h)
 
-    // Dynamic Perspective Grid
-    ctx.strokeStyle = 'rgba(255,255,255,0.02)'
+    // Global Perspective Grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)'
     ctx.lineWidth = 1
-    for (let i = -20; i < 40; i++) {
-        const xOffset = (i / 10) * w
-        const p1 = project(xOffset, 0, 0, w, h)
-        const p2 = project(xOffset, h * 2, 3000, w, h)
+    const gridSize = 100
+    for (let i = -w; i < w * 2; i += gridSize) {
+        const pTop = project(i, -h, 2000, w, h)
+        const pBottom = project(i, h * 2, -500, w, h)
         ctx.beginPath()
-        ctx.moveTo(p1.x, p1.y)
-        ctx.lineTo(p2.x, p2.y)
+        ctx.moveTo(pTop.x, pTop.y)
+        ctx.lineTo(pBottom.x, pBottom.y)
+        ctx.stroke()
+    }
+    for (let j = -h; j < h * 2; j += gridSize) {
+        const pLeft = project(-w, j, 2000, w, h)
+        const pRight = project(w * 2, j, -500, w, h)
+        ctx.beginPath()
+        ctx.moveTo(pLeft.x, pLeft.y)
+        ctx.lineTo(pRight.x, pRight.y)
         ctx.stroke()
     }
 
@@ -455,10 +464,10 @@ export default function GardenGame() {
   }, [gameState])
 
   return (
-    <div ref={containerRef} className="relative w-full h-full bg-black group">
+    <div ref={containerRef} className="relative w-full h-full bg-black group overflow-hidden">
       <div className="absolute top-4 left-4 z-10 flex items-center gap-4 bg-black/60 backdrop-blur-lg px-6 py-2 rounded-2xl border border-yellow-600/20 transition-transform group-hover:scale-105">
         <Trophy className="w-5 h-5 text-yellow-400" />
-        <span className="text-xl font-black text-white tracking-widest">HARVEST: {gameState.score}</span>
+        <span className="text-xl font-black text-white tracking-widest uppercase">Harvest: {gameState.score}</span>
       </div>
 
       <canvas
